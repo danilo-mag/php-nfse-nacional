@@ -384,8 +384,9 @@ final class DanfseXmlParser
             ? (float) (($vIbsTotal ?? 0.0) + ($vCbs ?? 0.0))
             : null;
 
-        $pTotTribPath = $dpsValPath . '/n:trib/n:totTrib/n:pTotTrib';
-        $vTotTribPath = $dpsValPath . '/n:trib/n:totTrib/n:vTotTrib';
+        $totTribPath  = $dpsValPath . '/n:trib/n:totTrib';
+        $pTotTribPath = $totTribPath . '/n:pTotTrib';
+        $vTotTribPath = $totTribPath . '/n:vTotTrib';
         return [
             'valor_servicos' => $this->float($xpath, $dpsValPath . '/n:vServPrest/n:vServ'),
             'desconto_incondicionado' => $this->float($xpath, $dpsValPath . '/n:vDescCondIncond/n:vDescIncond'),
@@ -417,6 +418,18 @@ final class DanfseXmlParser
             'percentual_total_tributos_federais' => $this->float($xpath, $pTotTribPath . '/n:pTotTribFed'),
             'percentual_total_tributos_estaduais' => $this->float($xpath, $pTotTribPath . '/n:pTotTribEst'),
             'percentual_total_tributos_municipais' => $this->float($xpath, $pTotTribPath . '/n:pTotTribMun'),
+            // <pTotTribSN> é irmão de <pTotTrib> dentro do choice <totTrib> —
+            // único valor presente pra prestador ME/EPP (nunca junto com
+            // pTotTribFed/Est/Mun, que pertencem ao outro ramo do choice).
+            // Representa o percentual nominal do Simples Nacional (todos os
+            // tributos — federais, estadual e municipal — num único número).
+            'percentual_total_tributos_sn' => $this->float($xpath, $totTribPath . '/n:pTotTribSN'),
+            // <indTotTrib>0</indTotTrib> = dispensa de informar tributos
+            // aproximados (só válida pra MEI, Decreto 8.264/2014 — ver
+            // anotação do próprio XSD). Presente ("0") vs ausente (null)
+            // decide se a DANFSe deve dizer "dispensado" em vez de um
+            // R$ 0,00 que sugeriria carga tributária zero.
+            'ind_tot_trib' => $this->texto($xpath, $totTribPath . '/n:indTotTrib'),
         ];
     }
 

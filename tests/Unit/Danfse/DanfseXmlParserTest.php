@@ -145,6 +145,55 @@ final class DanfseXmlParserTest extends TestCase
         );
     }
 
+    public function test_linha_totais_aproximados_pTotTribSN_converte_percentual_em_reais(): void
+    {
+        $l = \PhpNfseNacional\Danfse\DanfseLayout::class;
+        // ME/EPP: só pTotTribSN foi declarado no DPS (6%) — não decompõe em
+        // Federal/Estadual/Municipal (o DAS recolhe tudo junto), por isso
+        // vai numa linha própria em vez de forçar nos 3 campos.
+        self::assertSame(
+            'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012 '
+                . '(alíquota nominal do Simples Nacional, 6,00%): R$ 60,00',
+            $l::linhaTotaisAproximadosTributos([
+                'valor_servicos' => 1000.0,
+                'percentual_total_tributos_sn' => 6.0,
+            ]),
+        );
+    }
+
+    public function test_linha_totais_aproximados_indTotTrib_mei_mostra_dispensado(): void
+    {
+        $l = \PhpNfseNacional\Danfse\DanfseLayout::class;
+        // MEI: <indTotTrib>0</indTotTrib> — dispensa legal (Decreto
+        // 8.264/2014). R$ 0,00 sugeriria carga tributária zero; o texto
+        // precisa dizer que é dispensado, não que é zero.
+        self::assertSame(
+            'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: '
+                . 'dispensado (optante do Simples Nacional - MEI, Decreto nº 8.264/2014)',
+            $l::linhaTotaisAproximadosTributos([
+                'valor_servicos' => 800.0,
+                'ind_tot_trib' => '0',
+            ]),
+        );
+    }
+
+    public function test_linha_totais_aproximados_pTotTrib_fed_est_mun_converte_percentual_em_reais(): void
+    {
+        $l = \PhpNfseNacional\Danfse\DanfseLayout::class;
+        $p = 'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: ';
+        // Não Optante: pTotTribFed/Est/Mun percentuais no DPS, sem vTotTrib
+        // monetário — precisa converter cada um (% × valorServicos), não
+        // cair nos tributos apurados da nota (que é outra grandeza).
+        self::assertSame(
+            $p . 'Federais R$ 15,00 ; Estaduais R$ 0,00 ; Municipais R$ 40,00',
+            $l::linhaTotaisAproximadosTributos([
+                'valor_servicos' => 1000.0,
+                'percentual_total_tributos_federais' => 1.5,
+                'percentual_total_tributos_municipais' => 4.0,
+            ], ['municipais' => 999.0]),
+        );
+    }
+
     public function test_local_prestacao_municipio_e_pais_como_no_portal(): void
     {
         $l = \PhpNfseNacional\Danfse\DanfseLayout::class;

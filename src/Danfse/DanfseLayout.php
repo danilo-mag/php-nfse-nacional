@@ -487,30 +487,78 @@ final class DanfseLayout
      * R$ y ; Municipais R$ z` — sem dois-pontos, com espaço antes do `;`. (O
      * modelo da NT 008 e o gerador da RFB usam `Federais: ...;`; o portal manda.)
      *
-     * Valores: `vTotTrib*` do DPS quando algum for > 0; senão os tributos
-     * apurados na própria nota (`$apurados['federais'|'estaduais'|'municipais']`).
-     * `pTotTrib*` (percentual) não entra: o portal mostra sempre R$.
+     * O choice `<totTrib>` do DPS só manda UM destes 4 ramos — a prioridade
+     * de leitura segue a mesma ordem:
+     *   1. `vTotTrib*` (monetário) — só existe se o emissor optou por
+     *      declarar em R$ em vez de %. Usa direto, sem conversão.
+     *   2. `pTotTribSN` (ME/EPP) — percentual nominal ÚNICO do Simples
+     *      Nacional, não decomposto por ente federativo (o DAS recolhe
+     *      tudo junto). Converte pra R$ (% × valorServicos) e imprime numa
+     *      linha própria — forçar nos 3 campos Federal/Estadual/Municipal
+     *      sugeriria uma partilha entre entes que não existe de fato.
+     *   3. `indTotTrib=0` (MEI) — dispensa legal de informar qualquer valor
+     *      estimado (Decreto 8.264/2014, anotação do próprio XSD). Mostrar
+     *      R$ 0,00 aqui sugeriria carga tributária zero, que é diferente de
+     *      "dispensado por lei" — por isso frase própria.
+     *   4. `pTotTrib*` (Fed/Est/Mun, Não Optante) — percentual declarado por
+     *      ente; converte cada um pra R$ (% × valorServicos).
+     *   5. Nenhum dos quatro presente (nunca deveria acontecer numa DPS
+     *      válida): usa os tributos já apurados na própria nota como
+     *      aproximação (retenções federais + ISSQN), último recurso.
      *
      * @param array<string, mixed> $v `DanfseDados::$valorTotal`
      * @param array{federais?: float, estaduais?: float, municipais?: float} $apurados
      */
     public static function linhaTotaisAproximadosTributos(array $v, array $apurados = []): string
     {
-        $valores = [];
-        foreach (['federais', 'estaduais', 'municipais'] as $nivel) {
-            $valores[$nivel] = (float) ($v['valor_total_tributos_' . $nivel] ?? 0);
-        }
-        if (max($valores) <= 0) {
-            foreach ($valores as $nivel => $_) {
-                $valores[$nivel] = (float) ($apurados[$nivel] ?? 0);
-            }
-        }
+        $prefixo = 'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012';
         $fmt = static fn (float $x): string => 'R$ ' . number_format($x, 2, ',', '.');
+        $valorServicos = (float) ($v['valor_servicos'] ?? 0);
 
-        return 'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: '
-            . 'Federais ' . $fmt($valores['federais']) . ' ; '
-            . 'Estaduais ' . $fmt($valores['estaduais']) . ' ; '
-            . 'Municipais ' . $fmt($valores['municipais']);
+        $monetarios = [];
+        foreach (['federais', 'estaduais', 'municipais'] as $nivel) {
+            $monetarios[$nivel] = (float) ($v['valor_total_tributos_' . $nivel] ?? 0);
+        }
+        if (max($monetarios) > 0) {
+            return $prefixo . ': '
+                . 'Federais ' . $fmt($monetarios['federais']) . ' ; '
+                . 'Estaduais ' . $fmt($monetarios['estaduais']) . ' ; '
+                . 'Municipais ' . $fmt($monetarios['municipais']);
+        }
+
+        $percentualSn = $v['percentual_total_tributos_sn'] ?? null;
+        if ($percentualSn !== null && $valorServicos > 0) {
+            $valorSn = $valorServicos * (float) $percentualSn / 100;
+            return $prefixo . ' (alíquota nominal do Simples Nacional, '
+                . number_format((float) $percentualSn, 2, ',', '.') . '%): ' . $fmt($valorSn);
+        }
+
+        if ((string) ($v['ind_tot_trib'] ?? '') === '0') {
+            return $prefixo . ': dispensado (optante do Simples Nacional - MEI, Decreto nº 8.264/2014)';
+        }
+
+        $percentuais = [
+            'federais'   => $v['percentual_total_tributos_federais'] ?? null,
+            'estaduais'  => $v['percentual_total_tributos_estaduais'] ?? null,
+            'municipais' => $v['percentual_total_tributos_municipais'] ?? null,
+        ];
+        if ($valorServicos > 0 && array_filter($percentuais, static fn ($p) => $p !== null)) {
+            foreach ($percentuais as $nivel => $pct) {
+                $monetarios[$nivel] = $pct !== null ? $valorServicos * (float) $pct / 100 : 0.0;
+            }
+            return $prefixo . ': '
+                . 'Federais ' . $fmt($monetarios['federais']) . ' ; '
+                . 'Estaduais ' . $fmt($monetarios['estaduais']) . ' ; '
+                . 'Municipais ' . $fmt($monetarios['municipais']);
+        }
+
+        foreach ($monetarios as $nivel => $_) {
+            $monetarios[$nivel] = (float) ($apurados[$nivel] ?? 0);
+        }
+        return $prefixo . ': '
+            . 'Federais ' . $fmt($monetarios['federais']) . ' ; '
+            . 'Estaduais ' . $fmt($monetarios['estaduais']) . ' ; '
+            . 'Municipais ' . $fmt($monetarios['municipais']);
     }
 
     /**
