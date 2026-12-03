@@ -84,6 +84,27 @@ final class Valores
          */
         public readonly ?MotivoDispensaIssqn $motivoDispensaIssqn = null,
         /**
+         * Alíquota nominal aproximada do Simples Nacional — `<pTotTribSN>`,
+         * alternativa a `<pTotTrib>`/`<indTotTrib>` dentro do choice `<totTrib>`.
+         *
+         * **Regra oficial (leiaute SefinNacional, tipo `TSDec2V2`):**
+         *   - **ME/EPP** (`SituacaoSimplesNacional::MeEpp`, `opSimpNac=3`):
+         *     este campo é o único válido — nunca use `motivoDispensaIssqn`
+         *     nem deixe cair no `pTotTrib` padrão pra esse prestador.
+         *   - **MEI** (`opSimpNac=2`): este campo NUNCA pode ser informado
+         *     (erro E0710) — use `motivoDispensaIssqn` em vez disso.
+         *   - **Não Optante** (`opSimpNac=1`): este campo NUNCA pode ser
+         *     informado (erro E0713) — use `pTotTrib` normal (`aliquotaIssqnPercentual`).
+         *
+         * Representa a alíquota nominal do Simples Nacional (não confundir
+         * com `aliquotaIssqnPercentual`, que é especificamente municipal/ISSQN).
+         * Normalmente vem do cadastro de alíquotas do Simples Nacional da
+         * empresa (tabela do Anexo correspondente, calculada pelo RBT12).
+         * Padrão `null` = não emite (cai no comportamento de `pTotTrib`/
+         * `motivoDispensaIssqn` conforme os demais campos).
+         */
+        public readonly ?float $pTotTribSN = null,
+        /**
          * Tipo de tributação do ISSQN — campo `<tribISSQN>`. Default
          * null → emite `1` (Operação Tributável). Para imunidade, exportação
          * ou não-incidência, passe o case correspondente.
@@ -220,6 +241,14 @@ final class Valores
         }
         if ($aliquotaIssqnPercentual < 0 || $aliquotaIssqnPercentual > 10) {
             $errors[] = "Alíquota inválida: {$aliquotaIssqnPercentual}% (esperado entre 0 e 10)";
+        }
+        if ($pTotTribSN !== null) {
+            if ($pTotTribSN < 0 || $pTotTribSN > 99.99) {
+                $errors[] = "pTotTribSN inválido: {$pTotTribSN} (esperado entre 0 e 99.99, tipo TSDec2V2)";
+            }
+            if ($motivoDispensaIssqn !== null) {
+                $errors[] = 'pTotTribSN e motivoDispensaIssqn são choice no schema (totTrib) — informe apenas um';
+            }
         }
         if ($descontoIncondicionado < 0) {
             $errors[] = 'descontoIncondicionado não pode ser negativo';

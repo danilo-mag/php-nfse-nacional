@@ -94,6 +94,44 @@ final class ValoresTest extends TestCase
         self::assertSame('200001', $v->cClassTrib);
     }
 
+    public function test_pTotTribSN_valido_eh_aceito(): void
+    {
+        $v = new Valores(
+            valorServicos: 100.00,
+            deducoesReducoes: 0.00,
+            aliquotaIssqnPercentual: 0.00,
+            pTotTribSN: 6.00,
+        );
+        self::assertSame(6.00, $v->pTotTribSN);
+    }
+
+    public function test_pTotTribSN_acima_de_99_99_eh_rejeitado(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('pTotTribSN inválido');
+        new Valores(100.0, 0.0, 0.0, pTotTribSN: 100.0);
+    }
+
+    public function test_pTotTribSN_negativo_eh_rejeitado(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('pTotTribSN inválido');
+        new Valores(100.0, 0.0, 0.0, pTotTribSN: -0.01);
+    }
+
+    public function test_pTotTribSN_e_motivoDispensaIssqn_sao_choice_exclusivo(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('choice no schema');
+        new Valores(
+            valorServicos: 100.0,
+            deducoesReducoes: 0.0,
+            aliquotaIssqnPercentual: 0.0,
+            motivoDispensaIssqn: \PhpNfseNacional\Enums\MotivoDispensaIssqn::OptanteSimplesNacional,
+            pTotTribSN: 6.0,
+        );
+    }
+
     public function test_caso_real_padrao_os_543624(): void
     {
         // Cenário com 3 atos: vServ=73,30, vDR=22,00 (deduções + ISSQN por dentro)

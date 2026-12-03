@@ -633,20 +633,27 @@ final class DpsBuilder
             $trib->appendChild($tribFed);
         }
 
-        // totTrib é um *choice* no leiaute (pTotTrib | vTotTrib | indTotTrib).
-        // Prestador dispensado de ISSQN (MEI, isento, imune) usa indTotTrib=0
-        // ("valor total dos tributos não informado") — mesmo padrão do
-        // emissor web do SEFIN para CNPJ MEI.
+        // totTrib é um *choice* no leiaute (pTotTrib | pTotTribSN | indTotTrib).
         //
-        // Para os demais, emite pTotTrib com pTotTribMun em 2 casas decimais
-        // fixas. O leiaute SefinNacional 1.6 restringe `pTotTrib*` ao tipo
-        // `TSDec3V2`; enviar `4.0000` ou `3.5125` resulta em E1235 ("Pattern
-        // constraint failed"). Confirmado empiricamente em homologação
-        // 13/05/2026. Pra alíquotas reduzidas (ex: 3.5125%) o caller deve
-        // arredondar antes (round() default HALF_UP: 3.5125 → 3.51).
+        // - ME/EPP (opSimpNac=3): só pTotTribSN é válido — nunca pTotTrib nem
+        //   indTotTrib pra esse prestador (regra oficial do leiaute).
+        // - MEI/isento/imune dispensado de ISSQN: indTotTrib=0 ("valor total
+        //   dos tributos não informado") — mesmo padrão do emissor web do
+        //   SEFIN para CNPJ MEI. pTotTribSN NUNCA pode ser informado pra MEI
+        //   (erro E0710).
+        // - Demais (Não Optante): pTotTrib com pTotTribMun em 2 casas decimais
+        //   fixas. O leiaute SefinNacional 1.6 restringe `pTotTrib*` ao tipo
+        //   `TSDec3V2`; enviar `4.0000` ou `3.5125` resulta em E1235 ("Pattern
+        //   constraint failed"). Confirmado empiricamente em homologação
+        //   13/05/2026. Pra alíquotas reduzidas (ex: 3.5125%) o caller deve
+        //   arredondar antes (round() default HALF_UP: 3.5125 → 3.51).
         $totTrib = $this->el($doc, 'totTrib');
 
-        if ($valores->motivoDispensaIssqn !== null) {
+        if ($valores->pTotTribSN !== null) {
+            $totTrib->appendChild($this->el($doc, 'pTotTribSN',
+                number_format($valores->pTotTribSN, 2, '.', ''),
+            ));
+        } elseif ($valores->motivoDispensaIssqn !== null) {
             $totTrib->appendChild($this->el($doc, 'indTotTrib', '0'));
         } else {
             $pTot = $this->el($doc, 'pTotTrib');

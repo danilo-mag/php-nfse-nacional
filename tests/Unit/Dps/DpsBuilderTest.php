@@ -717,6 +717,69 @@ final class DpsBuilderTest extends TestCase
         self::assertSame(0, $xpath->query('//n:totTrib/n:indTotTrib')->length);
     }
 
+    public function test_pTotTribSN_emite_no_lugar_de_pTotTrib_e_indTotTrib(): void
+    {
+        $builder = new DpsBuilder($this->configPadrao());
+        $xml = $builder->build(
+            new Identificacao(numeroDps: 1),
+            $this->tomadorPf(),
+            $this->servico(),
+            new Valores(
+                valorServicos: 800.00,
+                deducoesReducoes: 0.00,
+                aliquotaIssqnPercentual: 0.00,
+                pTotTribSN: 6.00,
+            ),
+        );
+
+        $dom = new DOMDocument();
+        $dom->loadXML($xml);
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('n', 'http://www.sped.fazenda.gov.br/nfse');
+
+        self::assertSame(1, $xpath->query('//n:totTrib/n:pTotTribSN')->length);
+        self::assertSame('6.00', $xpath->query('//n:totTrib/n:pTotTribSN')->item(0)?->nodeValue);
+        self::assertSame(0, $xpath->query('//n:totTrib/n:pTotTrib')->length);
+        self::assertSame(0, $xpath->query('//n:totTrib/n:indTotTrib')->length);
+    }
+
+    public function test_pTotTribSN_arredonda_para_2_casas_decimais(): void
+    {
+        $builder = new DpsBuilder($this->configPadrao());
+        $xml = $builder->build(
+            new Identificacao(numeroDps: 1),
+            $this->tomadorPf(),
+            $this->servico(),
+            new Valores(
+                valorServicos: 800.00,
+                deducoesReducoes: 0.00,
+                aliquotaIssqnPercentual: 0.00,
+                pTotTribSN: 11.455,
+            ),
+        );
+
+        $dom = new DOMDocument();
+        $dom->loadXML($xml);
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('n', 'http://www.sped.fazenda.gov.br/nfse');
+
+        self::assertSame('11.46', $xpath->query('//n:totTrib/n:pTotTribSN')->item(0)?->nodeValue);
+    }
+
+    public function test_pTotTribSN_e_motivoDispensaIssqn_juntos_lancam_validation_exception(): void
+    {
+        $this->expectException(\PhpNfseNacional\Exceptions\ValidationException::class);
+        $this->expectExceptionMessage('choice no schema');
+
+        new Valores(
+            valorServicos: 800.00,
+            deducoesReducoes: 0.00,
+            aliquotaIssqnPercentual: 0.00,
+            motivoDispensaIssqn: \PhpNfseNacional\Enums\MotivoDispensaIssqn::OptanteSimplesNacional,
+            pTotTribSN: 6.00,
+        );
+    }
+
     public function test_prestador_emite_fone_e_email_quando_preenchidos(): void
     {
         $endereco = new Endereco('Rua', '1', 'Centro', '01310100', '3550308', 'SP');
